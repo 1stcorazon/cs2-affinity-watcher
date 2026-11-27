@@ -10,7 +10,8 @@
 #    2. Deploys cs2-affinity.exe and cs2-affinity.cs to:
 #         %LOCALAPPDATA%\CS2Affinity
 #    3. Finds cs2.exe automatically (Steam registry + library folders).
-#    4. Enables Windows "Process Creation" auditing (event 4688).
+#    4. Saves the current "Process Creation" auditing state, then enables it
+#       if needed (event 4688). The uninstaller restores the saved state.
 #    5. Creates/updates the scheduled task "CS2 Set Affinity".
 #
 #  Run it with Install-CS2Affinity.cmd (double-click), not by right-clicking
@@ -27,15 +28,17 @@ param(
 
 $ErrorActionPreference = 'Stop'
 
-$TaskName   = 'CS2 Set Affinity'
-$InstallDir = Join-Path $env:LOCALAPPDATA 'CS2Affinity'
-$SetupDir   = $PSScriptRoot
-$SourceExe  = Join-Path $SetupDir 'cs2-affinity.exe'
-$SourceCs   = Join-Path $SetupDir 'cs2-affinity.cs'
-$DestExe    = Join-Path $InstallDir 'cs2-affinity.exe'
-$DestCs     = Join-Path $InstallDir 'cs2-affinity.cs'
-$LogFile    = Join-Path $InstallDir 'affinity.log'
-$Transcript = Join-Path $env:TEMP 'CS2Affinity-Setup.log'
+$TaskName       = 'CS2 Set Affinity'
+$InstallDir     = Join-Path $env:LOCALAPPDATA 'CS2Affinity'
+$SetupDir       = $PSScriptRoot
+$SourceExe      = Join-Path $SetupDir 'cs2-affinity.exe'
+$SourceCs       = Join-Path $SetupDir 'cs2-affinity.cs'
+$DestExe        = Join-Path $InstallDir 'cs2-affinity.exe'
+$DestCs         = Join-Path $InstallDir 'cs2-affinity.cs'
+$LogFile        = Join-Path $InstallDir 'affinity.log'
+$Transcript     = Join-Path $env:TEMP 'CS2Affinity-Setup.log'
+$AuditGuid      = '{0CCE922B-69AE-11D9-BED3-505054503030}'
+$AuditStateFile = Join-Path $InstallDir 'audit-state.txt'
 
 function Write-Step([string]$Message) {
     Write-Host ""
@@ -103,6 +106,24 @@ function Get-ActualCasePath([string]$Path) {
         return $current
     } catch {
         return $Path
+    }
+}
+
+# Read the current "Process Creation" auditing setting from Windows.
+# auditpol with /r prints one CSV row; "Inclusion Setting" is the value we
+# care about ("No Auditing", "Success", "Failure" or "Success and Failure").
+# Returns $null if the setting cannot be read.
+function Get-AuditSetting {
+    try {
+        $rows = & auditpol.exe /get /subcategory:$AuditGuid /r 2>$null | ConvertFrom-Csv
+        if ($LASTEXITCODE -ne 0) { return $null }
+
+        $row = @($rows)[0]
+        if (-not $row) { return $null }
+
+        return [string]$row.'Inclusion Setting'
+    } catch {
+        return $null
     }
 }
 
@@ -290,15 +311,40 @@ try {
     }
 
     # Enable the event that the scheduled task listens for.
-    Write-Step "Enabling Process Creation auditing (event 4688)..."
-    $auditGuid = '{0CCE922B-69AE-11D9-BED3-505054503030}'
-    $auditOutput = & auditpol.exe /set /subcategory:$auditGuid /success:enable 2>&1
-    if ($LASTEXITCODE -ne 0) {
-        Write-Warn "Could not enable auditing: $auditOutput"
-        Write-Warn "The task may not trigger until Process Creation auditing is enabled."
-        Write-Warn "If a Group Policy controls this setting, ask your administrator."
+    #
+    # Before changing the setting, save its current value in the install
+    # folder. The uninstaller reads this file and puts the original value
+    # back, so a PC that did not have 4688 auditing enabled does not keep it
+    # enabled forever.
+    #
+    # The file is written only on the first install. Re-running the installer
+    # must not overwrite the original value with the already-enabled one.
+    Write-Step "Checking Process Creation auditing (event 4688)..."
+    $currentAudit = Get-AuditSetting
+
+    if (-not (Test-Path $AuditStateFile)) {
+        if ($null -ne $currentAudit) {
+            Set-Content -Path $AuditStateFile -Value $currentAudit -Encoding ASCII
+            Write-Ok "Original audit state saved: $currentAudit"
+        } else {
+            Write-Warn "Could not read the current audit state."
+            Write-Warn "The uninstaller will leave auditing unchanged."
+        }
     } else {
-        Write-Ok "Process Creation auditing enabled."
+        Write-Ok "Keeping the original audit state saved earlier."
+    }
+
+    if ($currentAudit -match 'Success') {
+        Write-Ok "Process Creation auditing is already enabled."
+    } else {
+        $auditOutput = & auditpol.exe /set /subcategory:$AuditGuid /success:enable 2>&1
+        if ($LASTEXITCODE -ne 0) {
+            Write-Warn "Could not enable auditing: $auditOutput"
+            Write-Warn "The task may not trigger until Process Creation auditing is enabled."
+            Write-Warn "If a Group Policy controls this setting, ask your administrator."
+        } else {
+            Write-Ok "Process Creation auditing enabled."
+        }
     }
 
     # Build the task XML. The query watches the Security log for event 4688
@@ -413,9 +459,15 @@ and
     }
     Write-Host "  CS2 path      : $cs2Path"
     Write-Host "  Log file      : $LogFile"
+    $uninstallCmd = Join-Path $SetupDir 'Uninstall-CS2Affinity.cmd'
+    if (Test-Path $uninstallCmd) {
+        Write-Host "  Uninstaller   : $uninstallCmd"
+    }
     Write-Host ""
     Write-Host "Launch CS2 normally. The watcher starts automatically and exits"
     Write-Host "15 seconds after the game closes."
+    Write-Host ""
+    Write-Host "To remove it later, run Uninstall-CS2Affinity.cmd from this setup folder."
     Write-Host ""
     Write-Host "Verify while CS2 is running:"
     Write-Host "  Get-Process cs2 | Select-Object Id, PriorityClass, ProcessorAffinity"

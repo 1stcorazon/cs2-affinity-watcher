@@ -19,6 +19,7 @@ This watcher stays alive for the game session, checks every 2 seconds, and puts 
 - **Lightweight** — roughly 20–25 MB RAM and effectively 0% CPU while idle
 - **Runs only with the game** — starts when `cs2.exe` starts, exits 15 seconds after it closes
 - **Auto-detects Steam/CS2** during installation
+- **Clean uninstall** — the uninstaller restores the auditing setting it changed
 - **Logs changes only** — no disk churn when nothing changes
 - **No injection, no game-file changes, no telemetry, no network access**
 
@@ -45,7 +46,7 @@ The installer will:
    ```
    %LOCALAPPDATA%\CS2Affinity
    ```
-3. Enable Windows **Process Creation** auditing (Security event `4688`).
+3. Save the current **Process Creation** auditing state, then enable it if needed (Security event `4688`).
 4. Create or update the scheduled task:
    ```
    CS2 Set Affinity
@@ -130,21 +131,27 @@ The installer can also compile the exe from `cs2-affinity.cs` if the exe is miss
 
 ## Uninstall
 
-1. Open **Task Scheduler** and delete the task **`CS2 Set Affinity`**.
-2. Delete:
+Double-click **`Uninstall-CS2Affinity.cmd`** and approve the UAC prompt. It will:
+
+1. Stop the watcher.
+2. Delete the **`CS2 Set Affinity`** task.
+3. Restore the Process Creation auditing setting saved during installation.
+4. Delete:
    ```
    %LOCALAPPDATA%\CS2Affinity
    ```
-3. Optional: disable Process Creation auditing, but only if nothing else uses it.
-   Open an administrator PowerShell and run:
 
-   ```powershell
-   auditpol /set /subcategory:"{0CCE922B-69AE-11D9-BED3-505054503030}" /success:disable
-   ```
+If the saved state file is missing (for example, the install folder was deleted by hand), the uninstaller leaves auditing unchanged and tells you. You can then disable it manually:
+
+```powershell
+auditpol /set /subcategory:"{0CCE922B-69AE-11D9-BED3-505054503030}" /success:disable
+```
+
+Only do that if you know nothing else on the PC relies on Process Creation auditing.
 
 ## Notes and caveats
 
-- **Process Creation auditing is system-wide.** It logs every new process to the Windows Security log, not just CS2. This is how the `4688` trigger works. The task itself filters for the exact `cs2.exe` path.
+- **Process Creation auditing is system-wide.** It logs every new process to the Windows Security log, not just CS2. This is how the `4688` trigger works. The task itself filters for the exact `cs2.exe` path. The installer saves the original setting and the uninstaller restores it.
 - **The trigger uses the exact CS2 path found during installation.** If you move CS2 to a different Steam library later, run the installer again.
 - **The exe is locally compiled and unsigned.** Windows SmartScreen may warn the first time. The full source is included so you can inspect it or build it yourself.
 - **This is not a performance guarantee.** It applies the same affinity/priority settings Process Lasso was applying. Results vary by system.

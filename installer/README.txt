@@ -19,6 +19,8 @@ Install-CS2Affinity.ps1   The installer itself. Windows does not run .ps1 files
                           the .cmd starts it with the policy bypassed.
 cs2-affinity.exe          The watcher that gets deployed.
 cs2-affinity.cs           The source code, for reference.
+Uninstall-CS2Affinity.cmd Double-click this to uninstall.
+Uninstall-CS2Affinity.ps1 The uninstaller itself.
 README.txt                This file.
 
 REQUIREMENTS
@@ -35,7 +37,8 @@ HOW TO INSTALL
 3. Wait for "Installation complete."
 4. Launch CS2 normally through Steam.
 
-The installer is safe to run again. It replaces the old files and task.
+The installer is safe to run again. It replaces the old files and task and
+keeps the audit state it saved the first time.
 
 WHAT THE INSTALLER DOES
 -----------------------
@@ -45,8 +48,11 @@ WHAT THE INSTALLER DOES
 3. Finds cs2.exe automatically using the Steam registry and library folders.
    If it cannot find the game, it opens a file picker so you can select:
       ...\Counter-Strike Global Offensive\game\bin\win64\cs2.exe
-4. Enables Windows "Process Creation" auditing (Security event 4688).
-   This is required for the scheduled task to know when CS2 starts.
+4. Saves the current Windows "Process Creation" auditing setting to:
+      %LOCALAPPDATA%\CS2Affinity\audit-state.txt
+   Then enables it (Security event 4688) if it is not already enabled.
+   This is required for the scheduled task to know when CS2 starts. The
+   saved value lets the uninstaller put the setting back exactly as it was.
 5. Creates or updates the scheduled task:
       CS2 Set Affinity
    The task runs the watcher in your user session when cs2.exe starts.
@@ -86,17 +92,30 @@ NOTES
   If you move CS2 to a different Steam library later, run this installer again.
 - Process Creation auditing logs every new process to the Windows Security
   log, not just CS2. This is how the 4688 trigger works. It is a normal
-  Windows feature and can be disabled again if you stop using this setup.
+  Windows feature, and the installer records its original value so the
+  uninstaller can put it back.
 - cs2-affinity.exe is locally compiled and unsigned. Windows SmartScreen may
   warn the first time. The source (cs2-affinity.cs) is included so you can
   inspect it or compile it yourself.
 
 HOW TO UNINSTALL
 ----------------
-1. Open Task Scheduler and delete the task "CS2 Set Affinity".
-2. Delete this folder:
-      %LOCALAPPDATA%\CS2Affinity
-3. Optional: disable Process Creation auditing (only if nothing else uses it).
-   Open an administrator PowerShell and run:
+1. Double-click: Uninstall-CS2Affinity.cmd
+2. Click "Yes" on the Windows UAC prompt.
+3. Type Y to confirm.
+4. Wait for "Uninstall complete."
 
-      auditpol /set /subcategory:"{0CCE922B-69AE-11D9-BED3-505054503030}" /success:disable
+The uninstaller:
+- Stops the watcher.
+- Deletes the scheduled task "CS2 Set Affinity".
+- Restores the Process Creation auditing setting saved during installation.
+- Deletes %LOCALAPPDATA%\CS2Affinity.
+
+If the saved audit state is missing (for example, the install folder was
+deleted by hand), the uninstaller leaves auditing unchanged and tells you.
+You can then disable it manually with:
+
+    auditpol /set /subcategory:"{0CCE922B-69AE-11D9-BED3-505054503030}" /success:disable
+
+Only do that if you know nothing else on the PC uses Process Creation
+auditing.

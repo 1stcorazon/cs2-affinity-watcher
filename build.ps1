@@ -20,6 +20,10 @@ if (-not (Test-Path (Join-Path $installerDir 'Install-CS2Affinity.ps1'))) {
     throw "Installer not found in: $installerDir"
 }
 
+if (-not (Test-Path (Join-Path $installerDir 'Uninstall-CS2Affinity.ps1'))) {
+    throw "Uninstaller not found in: $installerDir"
+}
+
 # Clean previous build output.
 if (Test-Path $dist) {
     Remove-Item $dist -Recurse -Force
@@ -45,6 +49,8 @@ if ($LASTEXITCODE -ne 0 -or -not (Test-Path $outExe)) {
 # source file to sit next to it.
 Copy-Item (Join-Path $installerDir 'Install-CS2Affinity.ps1') $releaseDir -Force
 Copy-Item (Join-Path $installerDir 'Install-CS2Affinity.cmd') $releaseDir -Force
+Copy-Item (Join-Path $installerDir 'Uninstall-CS2Affinity.ps1') $releaseDir -Force
+Copy-Item (Join-Path $installerDir 'Uninstall-CS2Affinity.cmd') $releaseDir -Force
 Copy-Item (Join-Path $installerDir 'README.txt') $releaseDir -Force
 Copy-Item (Join-Path $root 'LICENSE') $releaseDir -Force
 Copy-Item $src (Join-Path $releaseDir 'cs2-affinity.cs') -Force
