@@ -1,0 +1,18 @@
+# Build output
+dist/
+bin/
+obj/
+
+# Release archives (attach these to a GitHub Release instead)
+*.zip
+
+# Logs
+*.log
+
+# Visual Studio / user files
+.vs/
+*.user
+
+# Windows noise
+Thumbs.db
+desktop.ini
