@@ -1,0 +1,61 @@
+name: Build and publish release
+
+# Triggered by pushing a version tag (for example v1.2.0). The manual trigger
+# is useful for rebuilding an existing tag without moving it.
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Existing tag to build and publish (for example v1.2.0)'
+        required: true
+        type: string
+
+# Read-only by default. Only the release job gets write access, and only for
+# the repository contents it needs to publish the release.
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.event.inputs.tag || github.ref_name }}
+  cancel-in-progress: false
+
+jobs:
+  release:
+    name: Build and publish
+    runs-on: windows-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+
+    steps:
+      # Pinned to a commit, not a moving tag. Dependabot keeps it updated.
+      - name: Check out the tagged source
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          ref: ${{ github.event.inputs.tag || github.ref }}
+          fetch-depth: 1
+          persist-credentials: false
+
+      - name: Build the release ZIP
+        shell: pwsh
+        run: ./build.ps1
+
+      - name: Write the SHA-256 checksum
+        shell: pwsh
+        run: |
+          $zip = 'dist/CS2Affinity-Setup.zip'
+          $hash = (Get-FileHash -LiteralPath $zip -Algorithm SHA256).Hash.ToLower()
+          "$hash  CS2Affinity-Setup.zip" | Set-Content -LiteralPath 'dist/CS2Affinity-Setup.zip.sha256' -Encoding ascii
+          Get-Content -LiteralPath 'dist/CS2Affinity-Setup.zip.sha256'
+
+      - name: Publish the release
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: >-
+          ./.github/scripts/publish-release.ps1
+          -Tag "${{ github.event.inputs.tag || github.ref_name }}"
+          -Repo "${{ github.repository }}"

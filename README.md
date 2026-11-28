@@ -1,5 +1,7 @@
 # CS2 Affinity Watcher
 
+[![Build and publish release](https://github.com/1stcorazon/cs2-affinity-watcher/actions/workflows/release.yml/badge.svg)](https://github.com/1stcorazon/cs2-affinity-watcher/actions/workflows/release.yml)
+
 A lightweight Windows watcher that keeps **Counter-Strike 2** off physical CPU core 0 and sets the game to **High priority**.
 
 No Process Lasso. No service. No GUI. Just one small watcher that runs while CS2 is running.
@@ -33,7 +35,7 @@ This watcher stays alive for the game session, checks every 2 seconds, and puts 
 
 ## Install
 
-1. Download **`CS2Affinity-Setup.zip`** from the [Releases](../../releases/latest) page.
+1. Download **`CS2Affinity-Setup.zip`** from the [Releases](../../releases/latest) page. Releases are built and published by GitHub Actions.
 2. Extract the ZIP.
 3. Double-click **`Install-CS2Affinity.cmd`**.
 4. Click **Yes** on the UAC prompt.
@@ -54,6 +56,25 @@ The installer will:
 5. Verify the task action and trigger.
 
 > If CS2 is already running, close it before running the installer.
+
+## Verifying releases
+
+Release ZIPs are built and published by **GitHub Actions** from the tagged source, not from a developer PC. The workflow is public: [`.github/workflows/release.yml`](.github/workflows/release.yml).
+
+Each release includes `CS2Affinity-Setup.zip.sha256`. To check a download:
+
+```powershell
+Get-FileHash .\CS2Affinity-Setup.zip -Algorithm SHA256
+Get-Content .\CS2Affinity-Setup.zip.sha256
+```
+
+The hashes must match. The release page also links the workflow run and commit that produced the asset.
+
+This removes the "developer's PC was compromised at upload time" risk. It does not make the build trustless: someone with write access to the repository could still change the workflow. Building from source remains the strongest check.
+
+## Security
+
+See [SECURITY.md](SECURITY.md) for the release trust model and how to report a problem.
 
 ## Verify it is working
 
@@ -106,7 +127,7 @@ The watcher sets its own priority to `BelowNormal` so it never competes with the
 
 ## Build from source
 
-The release ZIP is built with the C# compiler included in Windows:
+The same `build.ps1` used by the GitHub Actions release workflow compiles the watcher with the C# compiler included in Windows:
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File .\build.ps1
@@ -153,7 +174,7 @@ Only do that if you know nothing else on the PC relies on Process Creation audit
 
 - **Process Creation auditing is system-wide.** It logs every new process to the Windows Security log, not just CS2. This is how the `4688` trigger works. The task itself filters for the exact `cs2.exe` path. The installer saves the original setting and the uninstaller restores it.
 - **The trigger uses the exact CS2 path found during installation.** If you move CS2 to a different Steam library later, run the installer again.
-- **The exe is locally compiled and unsigned.** Windows SmartScreen may warn the first time. The full source is included so you can inspect it or build it yourself.
+- **The exe is CI-compiled and unsigned.** Release builds are produced by GitHub Actions, but the exe is still unsigned, so Windows SmartScreen may warn the first time. The full source is included so you can inspect it or build it yourself.
 - **This is not a performance guarantee.** It applies the same affinity/priority settings Process Lasso was applying. Results vary by system.
 - **No injection or game-file modification.** It only uses standard Windows process APIs to change affinity and priority. Not affiliated with Valve.
 - **Use at your own risk.** Test it and decide whether it helps your system.
